@@ -244,7 +244,7 @@ class _HomeState extends State<Home> {
       ),
     );
 
-    // 在鸿蒙系统上，需要嵌入隐藏的OhosView来实现通信
+    // If you are not using HarmonyOS Flutter, comment on this code
     if (Platform.operatingSystem == 'ohos') {
       body = Stack(
         children: [

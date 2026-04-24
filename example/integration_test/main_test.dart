@@ -9,7 +9,12 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   setUp(() {
-    runApp(const MaterialApp());
+    runApp(MaterialApp(
+      // If you are not using HarmonyOS Flutter, comment on this code
+      home: Platform.operatingSystem == 'ohos'
+          ? const OhosView(viewType: 'AVVolumePanel')
+          : null,
+    ));
   });
 
   testWidgets('should get volume', (tester) async {

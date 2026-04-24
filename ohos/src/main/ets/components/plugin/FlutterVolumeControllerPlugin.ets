@@ -7,257 +7,303 @@ import {
   MethodCall,
   MethodResult,
   MethodCallHandler,
-} from '@ohos/flutter_ohos';
-import { VolumeFactory } from '../volume/VolumeFactory';
-import { audio } from '@kit.AudioKit';
-import { BusinessError } from '@ohos.base';
+  Log,
+} from "@ohos/flutter_ohos";
+import { VolumeFactory } from "../volume/VolumeFactory";
+import { audio } from "@kit.AudioKit";
 
-const TAG = 'FlutterVolumeControllerPlugin';
-const VOLUME = TAG + 'volume';
-const SHOW_SYSTEM_UI = TAG +'showSystemUI';
+const TAG = "FlutterVolumeControllerPlugin";
+const VIEW_INITIALIZED = TAG + "viewInitialized";
+const VOLUME = TAG + "volume";
+const SHOW_SYSTEM_UI = TAG + "showSystemUI";
 const volumeGroupId = audio.DEFAULT_VOLUME_GROUP_ID;
 
 export default class FlutterVolumeControllerPlugin implements FlutterPlugin, MethodCallHandler {
   private eventChannel: EventChannel | undefined;
   private methodChannel: MethodChannel | undefined;
-  private volumeManager: audio.AudioVolumeManager = audio.getAudioManager().getVolumeManager()
+  private volumeManager: audio.AudioVolumeManager = audio.getAudioManager().getVolumeManager();
   private minVolume: number = 0;
   private volumeRange: number = 1;
   private eventSink: EventSink | null = null;
-  private volumeChangeCallback: ((event: audio.StreamVolumeEvent) => void) | null = null;
-  private previousVolume: number = 0.0;
-  private isMuted: boolean = false;
+  private volumeChangeCallback: Callback<audio.StreamVolumeEvent> | null = null;
+  private unmuteVolume: number = 10.0;
 
   getUniqueClassName(): string {
-    return "FlutterVolumeControllerPlugin";
+    return TAG;
   }
 
   onAttachedToEngine(binding: FlutterPluginBinding): void {
-    binding.getPlatformViewRegistry().registerViewFactory(
-      'AVVolumePanel',
-      new VolumeFactory(binding.getBinaryMessenger())
-    );
+    Log.i(TAG, "正在附加到引擎");
+    binding
+      .getPlatformViewRegistry()
+      .registerViewFactory("AVVolumePanel", new VolumeFactory(binding.getBinaryMessenger()));
     this.minVolume = this.volumeManager.getMinVolumeByStream(volumeGroupId);
     this.volumeRange = this.volumeManager.getMaxVolumeByStream(volumeGroupId) - this.minVolume;
+    Log.i(TAG, `音量范围: 最小=${this.minVolume}, 最大=${this.minVolume + this.volumeRange}`);
 
-    // Initialize MethodChannel
-    this.methodChannel =
-      new MethodChannel(binding.getBinaryMessenger(), 'com.yosemiteyss.flutter_volume_controller/method');
+    // 初始化MethodChannel
+    this.methodChannel = new MethodChannel(
+      binding.getBinaryMessenger(),
+      "com.yosemiteyss.flutter_volume_controller/method",
+    );
     this.methodChannel.setMethodCallHandler(this);
+    Log.i(TAG, "MethodChannel初始化完成");
 
-    // Initialize EventChannel
-    this.eventChannel =
-      new EventChannel(binding.getBinaryMessenger(), 'com.yosemiteyss.flutter_volume_controller/event');
+    // 初始化EventChannel
+    this.eventChannel = new EventChannel(
+      binding.getBinaryMessenger(),
+      "com.yosemiteyss.flutter_volume_controller/event",
+    );
     this.eventChannel.setStreamHandler({
       onListen: (args: Object, events: EventSink) => this.onListen(args, events),
-      onCancel: () => this.onCancel()
+      onCancel: () => this.onCancel(),
     });
+    Log.i(TAG, "EventChannel初始化完成");
   }
 
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
+    Log.i(TAG, "正在从引擎分离");
     this.onCancel();
   }
 
   private systemVolumeToPercent(systemVolume: number): number {
-    return (systemVolume - this.minVolume) / this.volumeRange;
+    const percent = (systemVolume - this.minVolume) / this.volumeRange;
+    Log.d(TAG, `系统音量 ${systemVolume} 转换为百分比 ${percent}`);
+    return percent;
   }
 
   private percentToSystemVolume(percent: number): number {
-    return this.minVolume + percent * this.volumeRange;
+    const systemVolume = this.minVolume + percent * this.volumeRange;
+    Log.d(TAG, `百分比 ${percent} 转换为系统音量 ${systemVolume}`);
+    return systemVolume;
   }
 
   private onVolumeChange(event: audio.StreamVolumeEvent): void {
+    Log.i(TAG, `音量变化事件: 音量=${event.volume.toPrecision(5)}`);
+    Log.i(TAG, `获取存储的音量 ${AppStorage.get(VOLUME)}`);
+    if (event.volume > this.minVolume) {
+      this.unmuteVolume = event.volume;
+      Log.d(TAG, `更新取消静音音量为 ${this.unmuteVolume}`);
+    }
     const percentVolume = this.systemVolumeToPercent(event.volume);
-    console.log(TAG + 'Volume changed: ' + percentVolume);
-    // Update storage with new volume
-    AppStorage.setOrCreate(VOLUME, event.volume);
+    Log.i(TAG, `音量已更改: ${percentVolume}`);
+    // 更新存储中的音量
+    AppStorage.setOrCreate<number | undefined>(VOLUME, event.volume);
     this.eventSink?.success(percentVolume.toString());
+    Log.d(TAG, "已向Flutter发送音量变化事件");
+  }
+
+  private onCancel(): void {
+    Log.i(TAG, "取消音量监听器");
+    if (this.volumeChangeCallback) {
+      try {
+        this.volumeManager.off("streamVolumeChange", this.volumeChangeCallback);
+        Log.i(TAG, "音量变化监听器已移除");
+      } catch (e) {
+        Log.e(TAG, "移除音量监听器失败: " + e);
+      }
+      this.volumeChangeCallback = null;
+    }
+    this.eventSink = null;
+    Log.d(TAG, "事件接收器已清除");
   }
 
   private onListen(args: Object, events: EventSink): void {
+    Log.i(TAG, "开始监听音量变化");
     this.eventSink = events;
     const record = args as Record<string, Object>;
-    const emitOnStart = record['emitOnStart'] as boolean ?? true;
+    const emitOnStart = (record["emitOnStart"] as boolean) ?? true;
+    Log.d(TAG, `启动时发送: ${emitOnStart}`);
 
     this.volumeChangeCallback = (event: audio.StreamVolumeEvent) => {
       this.onVolumeChange(event);
     };
 
-    this.volumeManager.on('streamVolumeChange', audio.StreamUsage.STREAM_USAGE_MUSIC, this.volumeChangeCallback);
+    this.volumeManager.on(
+      "streamVolumeChange",
+      audio.StreamUsage.STREAM_USAGE_MUSIC,
+      this.volumeChangeCallback,
+    );
+    Log.i(TAG, "音量变化监听器已注册");
 
     if (emitOnStart) {
       const currentVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
-      events.success(this.systemVolumeToPercent(currentVolume).toString());
+      const percentVolume = this.systemVolumeToPercent(currentVolume);
+      events.success(percentVolume.toString());
+      Log.i(TAG, `已发送初始音量: ${percentVolume}`);
     }
-  }
-
-  private onCancel(): void {
-    if (this.volumeChangeCallback) {
-      try {
-        this.volumeManager.off('streamVolumeChange', this.volumeChangeCallback);
-      } catch (e) {
-        console.error(TAG, 'Failed to remove volume listener: ' + e);
-      }
-      this.volumeChangeCallback = null;
-    }
-    this.eventSink = null;
   }
 
   onMethodCall(call: MethodCall, result: MethodResult): void {
+    Log.i(TAG, `方法调用: ${call.method}`);
     try {
       switch (call.method) {
-        case 'getVolume':
-          this.handleGetVolume(call, result);
+        case "getVolume":
+          const volume = this.getPercentVolume();
+          Log.i(TAG, `获取音量: ${volume}`);
+          result.success(volume.toString());
           break;
-        case 'setVolume':
+        case "setVolume":
+          if (!AppStorage.get(VIEW_INITIALIZED)) {
+            result.error(
+              "viewNotInitialized",
+              "Volume view not initialized",
+              "在创建OhosView前无法设置音量",
+            );
+            Log.e(TAG, "音量视图未初始化");
+            break;
+          }
           this.handleSetVolume(call, result);
           break;
-        case 'raiseVolume':
-          this.handleRaiseVolume(call, result);
-          break;
-        case 'lowerVolume':
-          this.handleLowerVolume(call, result);
-          break;
-        case 'getMute':
-          this.handleGetMute(call, result);
-          break;
-        case 'setMute':
-          this.handleSetMute(call, result);
-          break;
-        case 'toggleMute':
-          this.handleToggleMute(call, result);
-          break;
-        case 'updateShowSystemUI':
+        case "updateShowSystemUI":
+          if (!AppStorage.get(VIEW_INITIALIZED)) {
+            result.error(
+              "viewNotInitialized",
+              "Volume view not initialized",
+              "在创建OhosView前无法更新系统UI显示",
+            );
+            Log.e(TAG, "音量视图未初始化");
+            break;
+          }
           this.handleUpdateShowSystemUI(call, result);
           break;
-        case 'setPanelVisible':
-          this.handleSetPanelVisible(call, result);
+        case "raiseVolume":
+          this.handleRaiseVolume(call, result);
           break;
-        case 'setAndroidAudioStream':
-        case 'getAndroidAudioStream':
-        case 'setIOSAudioSessionCategory':
-        case 'getIOSAudioSessionCategory':
-          result.success(null);
+        case "lowerVolume":
+          this.handleLowerVolume(call, result);
+          break;
+        case "getMute":
+          const isMuted = this.getMute();
+          Log.i(TAG, `获取静音状态: ${isMuted}`);
+          result.success(isMuted);
+          break;
+        case "setMute":
+          this.handleSetMute(call, result);
+          break;
+        case "toggleMute":
+          this.handleToggleMute(call, result);
           break;
         default:
+          Log.w(TAG, `方法未实现: ${call.method}`);
           result.notImplemented();
           break;
       }
     } catch (e) {
       let err = e as BusinessError;
+      Log.e(TAG, `方法调用错误: ${err.code}, ${err.message}`);
       result.error(err.code.toString(), err.message, err.data);
     }
   }
 
-  private handleGetVolume(call: MethodCall, result: MethodResult): void {
+  private getPercentVolume(): number {
     const systemVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
-    result.success(this.systemVolumeToPercent(systemVolume).toString());
+    Log.d(TAG, `获取系统音量: ${systemVolume}`);
+    return this.systemVolumeToPercent(systemVolume);
   }
 
   private handleSetVolume(call: MethodCall, result: MethodResult): void {
-    const volume: number = call.argument('volume');
-    const showUI = call.argument('showSystemUI') as boolean;
+    const volume: number = call.argument("volume");
+    const showUI = call.argument("showSystemUI") as boolean;
+    Log.i(TAG, `设置音量: ${volume}, 显示UI: ${showUI}`);
     const targetVolume = this.percentToSystemVolume(volume);
-    // Update storage
-    AppStorage.setOrCreate(VOLUME, targetVolume);
+    // 更新存储
+    AppStorage.setOrCreate<number>(VOLUME, targetVolume);
     AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
-    // Set system volume
+    Log.d(TAG, `已更新存储: 音量=${AppStorage.get(VOLUME)}, 显示系统UI=${showUI}`);
     result.success(null);
   }
 
   private handleRaiseVolume(call: MethodCall, result: MethodResult): void {
-    const step = call.argument('step') as number | null;
-    const showUI = call.argument('showSystemUI') as boolean ?? true;
+    const step = call.argument("step") as number | null;
+    const showUI = (call.argument("showSystemUI") as boolean) ?? true;
+    Log.i(TAG, `增加音量: 步长=${step}, 显示UI=${showUI}`);
     const currentVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
     const currentPercent = this.systemVolumeToPercent(currentVolume);
     const stepValue = step ?? 0.15;
     const newPercent = Math.min(1.0, currentPercent + stepValue);
     const targetVolume = this.percentToSystemVolume(newPercent);
-    // Update storage
-    AppStorage.setOrCreate(VOLUME, targetVolume);
+    Log.d(TAG, `当前音量: ${currentPercent}, 新音量: ${newPercent}`);
+    // 更新存储
+    AppStorage.setOrCreate<number>(VOLUME, targetVolume);
     AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
+    Log.d(TAG, `已更新存储: 音量=${targetVolume}, 显示系统UI=${showUI}`);
     result.success(null);
   }
 
   private handleLowerVolume(call: MethodCall, result: MethodResult): void {
-    const step = call.argument('step') as number | null;
-    const showUI = call.argument('showSystemUI') as boolean ?? true;
+    const step = call.argument("step") as number | null;
+    const showUI = (call.argument("showSystemUI") as boolean) ?? true;
+    Log.i(TAG, `降低音量: 步长=${step}, 显示UI=${showUI}`);
     const currentVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
     const currentPercent = this.systemVolumeToPercent(currentVolume);
     const stepValue = step ?? 0.15;
     const newPercent = Math.max(0.0, currentPercent - stepValue);
     const targetVolume = this.percentToSystemVolume(newPercent);
-    // Update storage
-    AppStorage.setOrCreate(VOLUME, targetVolume);
+    Log.d(TAG, `当前音量: ${currentPercent}, 新音量: ${newPercent}`);
+    // 更新存储
+    AppStorage.setOrCreate<number>(VOLUME, targetVolume);
     AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
-    // Set system volume
+    Log.d(TAG, `已更新存储: 音量=${targetVolume}, 显示系统UI=${showUI}`);
+    // 设置系统音量
     result.success(null);
   }
 
-  private handleGetMute(call: MethodCall, result: MethodResult): void {
-    const currentVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
-    result.success(currentVolume <= this.minVolume);
+  private getMute(): boolean {
+    const systemVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
+    const isMuted = systemVolume <= this.minVolume;
+    Log.d(TAG, `获取静音状态: 系统音量=${systemVolume}, 最小音量=${this.minVolume}, 是否静音=${isMuted}`);
+    return isMuted;
   }
 
   private handleSetMute(call: MethodCall, result: MethodResult): void {
-    const isMuted = call.argument('isMuted') as boolean;
-    const showUI = call.argument('showSystemUI') as boolean ?? true;
+    const mute = call.argument("isMuted") as boolean;
+    const showUI = (call.argument("showSystemUI") as boolean) ?? true;
+    Log.i(TAG, `设置静音: ${mute}, 显示UI: ${showUI}`);
 
-    if (isMuted) {
-      if (!this.isMuted) {
-        this.previousVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
-        // Update storage
-        AppStorage.setOrCreate(VOLUME, this.minVolume);
-        AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
-      }
-    } else {
-      if (this.isMuted && this.previousVolume > this.minVolume) {
-        // Update storage
-        AppStorage.setOrCreate(VOLUME, this.previousVolume);
-        AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
-      }
-    }
-    this.isMuted = isMuted;
+    mute ? this.mute(showUI) : this.unmute(showUI);
     result.success(null);
   }
 
-  private handleToggleMute(call: MethodCall, result: MethodResult): void {
-    const showUI = call.argument('showSystemUI') as boolean ?? true;
-    const currentVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
-
-    if (this.isMuted || currentVolume <= this.minVolume) {
-      let targetVolume: number;
-      if (this.previousVolume > this.minVolume) {
-        targetVolume = this.previousVolume;
-      } else {
-        targetVolume = this.percentToSystemVolume(0.15);
-      }
-      // Update storage
-      AppStorage.setOrCreate(VOLUME, targetVolume);
-      AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
-      this.isMuted = false;
-    } else {
-      this.previousVolume = currentVolume;
-      // Update storage
-      AppStorage.setOrCreate(VOLUME, this.minVolume);
-      AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
-      this.isMuted = true;
+  private mute(showUI: boolean) {
+    if (this.getMute()) {
+      Log.d(TAG, "已经静音，跳过操作");
+      return;
     }
+    this.unmuteVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
+    Log.d(TAG, `保存取消静音音量: ${this.unmuteVolume}`);
+    // 更新存储
+    AppStorage.setOrCreate<number>(VOLUME, this.minVolume);
+    AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
+    Log.d(TAG, `已更新存储: 音量=${this.minVolume}, 显示系统UI=${showUI}`);
+  }
+
+  private unmute(showUI: boolean) {
+    if (!this.getMute()) {
+      Log.d(TAG, "未静音，跳过操作");
+      return;
+    }
+    Log.d(TAG, `取消静音到音量: ${this.unmuteVolume}`);
+    AppStorage.setOrCreate<number>(VOLUME, this.unmuteVolume);
+    AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
+    Log.d(TAG, `已更新存储: 音量=${this.unmuteVolume}, 显示系统UI=${showUI}`);
+  }
+
+  private handleToggleMute(call: MethodCall, result: MethodResult): void {
+    const showUI = (call.argument("showSystemUI") as boolean) ?? true;
+    const currentMute = this.getMute();
+    const newMute = !currentMute;
+    Log.i(TAG, `切换静音: 当前=${currentMute}, 新状态=${newMute}, 显示UI=${showUI}`);
+    newMute ? this.mute(showUI) : this.unmute(showUI);
     result.success(null);
   }
 
   private handleUpdateShowSystemUI(call: MethodCall, result: MethodResult): void {
-    const isShown = call.argument('showSystemUI') as boolean;
-    // Update storage
+    const isShown = call.argument("showSystemUI") as boolean;
+    Log.i(TAG, `更新系统UI显示: ${isShown}`);
+    // 更新存储
     AppStorage.setOrCreate(SHOW_SYSTEM_UI, isShown);
+    Log.d(TAG, `已更新存储: 显示系统UI=${isShown}`);
     result.success(null);
-  }
-
-  private handleSetPanelVisible(call: MethodCall, result: MethodResult): void {
-    const visible: boolean = call.argument('visible');
-    // Update storage
-    AppStorage.setOrCreate(SHOW_SYSTEM_UI, visible);
-    console.log(TAG + 'Panel visibility: ' + visible);
-    result.success(true);
   }
 }
