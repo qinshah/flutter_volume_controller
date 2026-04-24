@@ -167,15 +167,15 @@ device for testing.
   Android in plugin level. You may override `FlutterActivity::onKeyDown` to customize the buttons action.
 
 #### HarmonyOS (OHOS) Platform Special Notes
-- On HarmonyOS, the plugin requires embedding a native `AVVolumePanel` component to establish the communication channel with the system volume manager.
-- You **must** use a `Stack` layout to place the native volume panel at the bottom of your app interface with a small height (e.g., 1 logical pixel) so that it does not affect the main UI layout but remains active for volume control events.
+- On HarmonyOS, plugins must implement system volume control by integrating with the native `AVVolumePanel` component.
+- You **should** use a `Stack` layout to place the native volume panel at the bottom of your app interface so that it does not affect the main UI layout but remains active for volume control events.
 - Example:
   ```dart
     if (Platform.operatingSystem == 'ohos') {
       body = Stack(
         children: [
           const OhosView(
-            viewType: 'FlutterVolumeController_AVVolumePanel',
+            viewType: 'AVVolumePanel',
           ),
           body,
         ],

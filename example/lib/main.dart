@@ -248,9 +248,7 @@ class _HomeState extends State<Home> {
     if (Platform.operatingSystem == 'ohos') {
       body = Stack(
         children: [
-          const OhosView(
-            viewType: 'AVVolumePanel',
-          ),
+          const OhosView(viewType: 'AVVolumePanel'),
           body,
         ],
       );
