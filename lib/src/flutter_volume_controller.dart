@@ -52,7 +52,7 @@ class FlutterVolumeController {
     _showSystemUI = isShown;
     // iOS: needs to update MPVolumeView visibility, otherwise pressing physical buttons
     // won't display volume slider after [showSystemUI] is reset to true.
-    if (Platform.isIOS) {
+    if (Platform.isIOS || Platform.operatingSystem == 'ohos') {
       await methodChannel.invokeMethod<void>(
         MethodName.updateShowSystemUI,
         {MethodArg.showSystemUI: isShown},
@@ -85,7 +85,7 @@ class FlutterVolumeController {
       MethodName.setVolume,
       {
         MethodArg.volume: volume,
-        if (Platform.isAndroid || Platform.isIOS)
+        if (Platform.isAndroid || Platform.isIOS || Platform.operatingSystem == 'ohos')
           MethodArg.showSystemUI: showSystemUI,
         if (Platform.isAndroid) MethodArg.audioStream: stream.index,
       },
@@ -105,7 +105,7 @@ class FlutterVolumeController {
     await methodChannel.invokeMethod(
       MethodName.raiseVolume,
       {
-        if (Platform.isAndroid || Platform.isIOS)
+        if (Platform.isAndroid || Platform.isIOS || Platform.operatingSystem == 'ohos')
           MethodArg.showSystemUI: showSystemUI,
         if (step != null) MethodArg.step: step,
         if (Platform.isAndroid) MethodArg.audioStream: stream.index,
@@ -126,7 +126,7 @@ class FlutterVolumeController {
     await methodChannel.invokeMethod(
       MethodName.lowerVolume,
       {
-        if (Platform.isAndroid || Platform.isIOS)
+        if (Platform.isAndroid || Platform.isIOS || Platform.operatingSystem == 'ohos')
           MethodArg.showSystemUI: showSystemUI,
         if (step != null) MethodArg.step: step,
         if (Platform.isAndroid) MethodArg.audioStream: stream.index,
@@ -163,7 +163,7 @@ class FlutterVolumeController {
       MethodName.setMute,
       {
         MethodArg.isMuted: isMuted,
-        if (Platform.isAndroid || Platform.isIOS)
+        if (Platform.isAndroid || Platform.isIOS || Platform.operatingSystem == 'ohos')
           MethodArg.showSystemUI: showSystemUI,
         if (Platform.isAndroid) MethodArg.audioStream: stream.index,
       },
@@ -179,7 +179,7 @@ class FlutterVolumeController {
     await methodChannel.invokeMethod(
       MethodName.toggleMute,
       {
-        if (Platform.isAndroid || Platform.isIOS)
+        if (Platform.isAndroid || Platform.isIOS || Platform.operatingSystem == 'ohos')
           MethodArg.showSystemUI: showSystemUI,
         if (Platform.isAndroid) MethodArg.audioStream: stream.index,
       },

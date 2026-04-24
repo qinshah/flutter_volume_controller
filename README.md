@@ -17,6 +17,7 @@ A Flutter plugin to control system volume and listen for volume changes on diffe
 - ✅ macOS
 - ✅ Windows
 - ✅ Linux
+- ✅ HarmonyOS (OHOS)
 
 ## Example
 
@@ -164,6 +165,25 @@ device for testing.
 #### Controlling Android volume slider UI
 - Currently there is no trivial way to control the volume slider invoked by physical buttons on
   Android in plugin level. You may override `FlutterActivity::onKeyDown` to customize the buttons action.
+
+#### HarmonyOS (OHOS) Platform Special Notes
+- On HarmonyOS, the plugin requires embedding a native `AVVolumePanel` component to establish the communication channel with the system volume manager.
+- You **must** use a `Stack` layout to place the native volume panel at the bottom of your app interface with a small height (e.g., 1 logical pixel) so that it does not affect the main UI layout but remains active for volume control events.
+- Example:
+  ```dart
+    if (Platform.operatingSystem == 'ohos') {
+      body = Stack(
+        children: [
+          const OhosView(
+            viewType: 'FlutterVolumeController_AVVolumePanel',
+          ),
+          body,
+        ],
+      );
+    }
+  ```
+- The `showSystemUI` setting is supported on HarmonyOS. When set to `false`, the native volume panel is hidden off-screen.
+- Audio stream and audio session category APIs are not applicable on HarmonyOS and will return `null`.
 
 ## Having Bugs?
 - This package is under active development. If you find any bug, please create an issue on Github.

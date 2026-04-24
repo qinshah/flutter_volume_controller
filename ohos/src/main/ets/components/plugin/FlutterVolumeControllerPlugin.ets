@@ -1,39 +1,23 @@
 import {
   FlutterPlugin,
   FlutterPluginBinding,
-  MethodCall,
-  MethodCallHandler,
-  MethodChannel,
-  MethodResult,
 } from '@ohos/flutter_ohos';
+import { VolumeFactory } from '../volume/VolumeFactory';
 
-/** FlutterVolumeControllerPlugin **/
-export default class FlutterVolumeControllerPlugin implements FlutterPlugin, MethodCallHandler {
-  private channel: MethodChannel | null = null;
+const TAG = 'FlutterVolumeControllerPlugin';
 
-  constructor() {
-  }
-
+export default class FlutterVolumeControllerPlugin implements FlutterPlugin {
   getUniqueClassName(): string {
-    return "FlutterVolumeControllerPlugin"
+    return "FlutterVolumeControllerPlugin";
   }
 
   onAttachedToEngine(binding: FlutterPluginBinding): void {
-    this.channel = new MethodChannel(binding.getBinaryMessenger(), "flutter_volume_controller");
-    this.channel.setMethodCallHandler(this)
+    binding.getPlatformViewRegistry().registerViewFactory(
+      'FlutterVolumeController_AVVolumePanel',
+      new VolumeFactory(binding.getBinaryMessenger())
+    );
   }
 
   onDetachedFromEngine(binding: FlutterPluginBinding): void {
-    if (this.channel != null) {
-      this.channel.setMethodCallHandler(null)
-    }
-  }
-
-  onMethodCall(call: MethodCall, result: MethodResult): void {
-    if (call.method == "getPlatformVersion") {
-      result.success("OpenHarmony ^ ^ ")
-    } else {
-      result.notImplemented()
-    }
   }
 }

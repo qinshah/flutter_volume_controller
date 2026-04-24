@@ -57,14 +57,16 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    Widget body = Scaffold(
       appBar: AppBar(
         title: const Text('Flutter Volume Controller Example'),
       ),
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
-          if (Platform.isAndroid || Platform.isIOS)
+          if (Platform.isAndroid ||
+              Platform.isIOS ||
+              Platform.operatingSystem == 'ohos')
             Center(
               child: ElevatedButton(
                 child: const Text('Show or hide system ui'),
@@ -231,7 +233,9 @@ class _HomeState extends State<Home> {
               'Audio Session Category: $_audioSessionCategory',
               textAlign: TextAlign.center,
             ),
-          if (Platform.isAndroid || Platform.isIOS)
+          if (Platform.isAndroid ||
+              Platform.isIOS ||
+              Platform.operatingSystem == 'ohos')
             Text(
               'Show System UI: $_showSystemUI',
               textAlign: TextAlign.center,
@@ -239,6 +243,20 @@ class _HomeState extends State<Home> {
         ],
       ),
     );
+
+    // 在鸿蒙系统上，需要嵌入隐藏的OhosView来实现通信
+    if (Platform.operatingSystem == 'ohos') {
+      body = Stack(
+        children: [
+          const OhosView(
+            viewType: 'FlutterVolumeController_AVVolumePanel',
+          ),
+          body,
+        ],
+      );
+    }
+
+    return body;
   }
 
   Future<AudioStream?> _pickAndroidAudioStream(BuildContext context) async {
