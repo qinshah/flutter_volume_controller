@@ -7,8 +7,6 @@ import {
   MethodCallHandler,
   MethodChannel,
   MethodResult,
-  EventChannel,
-  EventSink,
 } from '@ohos/flutter_ohos';
 import common from '@ohos.app.ability.common';
 import { Params } from '@ohos/flutter_ohos/src/main/ets/plugin/platform/PlatformView';
@@ -51,14 +49,11 @@ function VolumeComponentBuilder(params: Params) {
 
 export class VolumeView extends PlatformView implements MethodCallHandler {
   private methodChannel: MethodChannel;
-  private eventChannel: EventChannel;
   volumeManager: audio.AudioVolumeManager;
   minVolume: number;
   volumeRange: number;
   previousVolume: number = 0.0;
   isMuted: boolean = false;
-  eventSink: EventSink | null = null;
-  volumeChangeCallback: ((event: audio.StreamVolumeEvent) => void) | null = null;
   component: VolumeComponent | undefined
 
   constructor(viewId: number, binaryMessenger: BinaryMessenger) {
@@ -66,11 +61,6 @@ export class VolumeView extends PlatformView implements MethodCallHandler {
     console.warn(TAG + 'VolumeView created, viewId: ' + viewId);
     this.methodChannel = new MethodChannel(binaryMessenger, 'com.yosemiteyss.flutter_volume_controller/method');
     this.methodChannel.setMethodCallHandler(this);
-    this.eventChannel = new EventChannel(binaryMessenger, 'com.yosemiteyss.flutter_volume_controller/event');
-    this.eventChannel.setStreamHandler({
-      onListen: (args: Object, events: EventSink) => this.onListen(args, events),
-      onCancel: () => this.onCancel()
-    });
     this.volumeManager = audio.getAudioManager().getVolumeManager();
     this.minVolume = this.volumeManager.getMinVolumeByStream(volumeGroupId);
     this.volumeRange = this.volumeManager.getMaxVolumeByStream(volumeGroupId) - this.minVolume;
@@ -84,41 +74,7 @@ export class VolumeView extends PlatformView implements MethodCallHandler {
     return this.minVolume + percent * this.volumeRange;
   }
 
-  onVolumeChange(event: audio.StreamVolumeEvent): void {
-    const percentVolume = this.systemVolumeToPercent(event.volume);
-    console.log(TAG + 'Volume changed: ' + percentVolume);
-    this.component!.volume = event.volume;
-    this.eventSink?.success(percentVolume.toString());
-  }
 
-  onListen(args: Object, events: EventSink): void {
-    this.eventSink = events;
-    const record = args as Record<string, Object>;
-    const emitOnStart = record['emitOnStart'] as boolean ?? true;
-
-    this.volumeChangeCallback = (event: audio.StreamVolumeEvent) => {
-      this.onVolumeChange(event);
-    };
-
-    this.volumeManager.on('streamVolumeChange', audio.StreamUsage.STREAM_USAGE_MUSIC, this.volumeChangeCallback);
-
-    if (emitOnStart) {
-      const currentVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
-      events.success(this.systemVolumeToPercent(currentVolume).toString());
-    }
-  }
-
-  onCancel(): void {
-    if (this.volumeChangeCallback) {
-      try {
-        this.volumeManager.off('streamVolumeChange', this.volumeChangeCallback);
-      } catch (e) {
-        console.error(TAG, 'Failed to remove volume listener: ' + e);
-      }
-      this.volumeChangeCallback = null;
-    }
-    this.eventSink = null;
-  }
 
   onMethodCall(call: MethodCall, result: MethodResult): void {
     try {
