@@ -27,6 +27,8 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
   private eventSink: EventSink | null = null;
   private volumeChangeCallback: Callback<audio.StreamVolumeEvent> | null = null;
   private unmuteVolume: number = 10.0;
+  volumeLink: SubscribedAbstractProperty<number> = AppStorage.link(VOLUME);
+  showUILink: SubscribedAbstractProperty<boolean> = AppStorage.link(SHOW_SYSTEM_UI);
 
   getUniqueClassName(): string {
     return TAG;
@@ -40,6 +42,11 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
     this.minVolume = this.volumeManager.getMinVolumeByStream(volumeGroupId);
     this.volumeRange = this.volumeManager.getMaxVolumeByStream(volumeGroupId) - this.minVolume;
     Log.i(TAG, `音量范围: 最小=${this.minVolume}, 最大=${this.minVolume + this.volumeRange}`);
+    // 初始化值
+    AppStorage.setOrCreate(VOLUME, this.volumeManager.getVolumeByStream(volumeGroupId));
+    AppStorage.setOrCreate(SHOW_SYSTEM_UI, true);
+    this.volumeLink = AppStorage.link(VOLUME);
+    this.showUILink = AppStorage.link(SHOW_SYSTEM_UI);
 
     // 初始化MethodChannel
     this.methodChannel = new MethodChannel(
@@ -75,20 +82,22 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
   private percentToSystemVolume(percent: number): number {
     const systemVolume = this.minVolume + percent * this.volumeRange;
     Log.d(TAG, `百分比 ${percent} 转换为系统音量 ${systemVolume}`);
-    return systemVolume;
+    // 由于鸿蒙只支持整数音量级别
+    // 而系统又自动向上取整，如0.01被设为1
+    // 所以这里进行四舍五入优化
+    return Math.round(systemVolume);
   }
 
   private onVolumeChange(event: audio.StreamVolumeEvent): void {
     Log.i(TAG, `音量变化事件: 音量=${event.volume.toPrecision(5)}`);
-    Log.i(TAG, `获取存储的音量 ${AppStorage.get(VOLUME)}`);
     if (event.volume > this.minVolume) {
       this.unmuteVolume = event.volume;
       Log.d(TAG, `更新取消静音音量为 ${this.unmuteVolume}`);
     }
     const percentVolume = this.systemVolumeToPercent(event.volume);
     Log.i(TAG, `音量已更改: ${percentVolume}`);
-    // 更新存储中的音量
-    AppStorage.setOrCreate<number | undefined>(VOLUME, event.volume);
+    // 更新音量
+    this.volumeLink.set(event.volume);
     this.eventSink?.success(percentVolume.toString());
     Log.d(TAG, "已向Flutter发送音量变化事件");
   }
@@ -151,7 +160,7 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
               "在创建OhosView前无法设置音量",
             );
             Log.e(TAG, "音量视图未初始化");
-            break;
+            // break;
           }
           this.handleSetVolume(call, result);
           break;
@@ -163,7 +172,7 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
               "在创建OhosView前无法更新系统UI显示",
             );
             Log.e(TAG, "音量视图未初始化");
-            break;
+            // break;
           }
           this.handleUpdateShowSystemUI(call, result);
           break;
@@ -190,9 +199,8 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
           break;
       }
     } catch (e) {
-      let err = e as BusinessError;
-      Log.e(TAG, `方法调用错误: ${err.code}, ${err.message}`);
-      result.error(err.code.toString(), err.message, err.data);
+      Log.e(TAG, `方法调用错误: ${e}`);
+      // result.error(err.code, err.message, err.data);
     }
   }
 
@@ -205,12 +213,12 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
   private handleSetVolume(call: MethodCall, result: MethodResult): void {
     const volume: number = call.argument("volume");
     const showUI = call.argument("showSystemUI") as boolean;
-    Log.i(TAG, `设置音量: ${volume}, 显示UI: ${showUI}`);
     const targetVolume = this.percentToSystemVolume(volume);
-    // 更新存储
-    AppStorage.setOrCreate<number>(VOLUME, targetVolume);
-    AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
-    Log.d(TAG, `已更新存储: 音量=${AppStorage.get(VOLUME)}, 显示系统UI=${showUI}`);
+    // 更新系统音量
+    Log.i(TAG, `设置系统音量: ${targetVolume}, 显示UI: ${showUI}`);
+    this.volumeLink.set(targetVolume);
+    this.showUILink.set(showUI);
+    Log.d(TAG, `已更新音量: ${targetVolume}, 显示系统UI=${showUI}`);
     result.success(null);
   }
 
@@ -225,8 +233,8 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
     const targetVolume = this.percentToSystemVolume(newPercent);
     Log.d(TAG, `当前音量: ${currentPercent}, 新音量: ${newPercent}`);
     // 更新存储
-    AppStorage.setOrCreate<number>(VOLUME, targetVolume);
-    AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
+    this.volumeLink.set(targetVolume);
+    this.showUILink.set(showUI);
     Log.d(TAG, `已更新存储: 音量=${targetVolume}, 显示系统UI=${showUI}`);
     result.success(null);
   }
@@ -242,8 +250,8 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
     const targetVolume = this.percentToSystemVolume(newPercent);
     Log.d(TAG, `当前音量: ${currentPercent}, 新音量: ${newPercent}`);
     // 更新存储
-    AppStorage.setOrCreate<number>(VOLUME, targetVolume);
-    AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
+    this.volumeLink.set(targetVolume);
+    this.showUILink.set(showUI);
     Log.d(TAG, `已更新存储: 音量=${targetVolume}, 显示系统UI=${showUI}`);
     // 设置系统音量
     result.success(null);
@@ -252,7 +260,10 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
   private getMute(): boolean {
     const systemVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
     const isMuted = systemVolume <= this.minVolume;
-    Log.d(TAG, `获取静音状态: 系统音量=${systemVolume}, 最小音量=${this.minVolume}, 是否静音=${isMuted}`);
+    Log.d(
+      TAG,
+      `获取静音状态: 系统音量=${systemVolume}, 最小音量=${this.minVolume}, 是否静音=${isMuted}`,
+    );
     return isMuted;
   }
 
@@ -270,11 +281,9 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
       Log.d(TAG, "已经静音，跳过操作");
       return;
     }
-    this.unmuteVolume = this.volumeManager.getVolumeByStream(volumeGroupId);
-    Log.d(TAG, `保存取消静音音量: ${this.unmuteVolume}`);
     // 更新存储
-    AppStorage.setOrCreate<number>(VOLUME, this.minVolume);
-    AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
+    this.volumeLink.set(this.minVolume);
+    this.showUILink.set(showUI);
     Log.d(TAG, `已更新存储: 音量=${this.minVolume}, 显示系统UI=${showUI}`);
   }
 
@@ -284,8 +293,8 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
       return;
     }
     Log.d(TAG, `取消静音到音量: ${this.unmuteVolume}`);
-    AppStorage.setOrCreate<number>(VOLUME, this.unmuteVolume);
-    AppStorage.setOrCreate(SHOW_SYSTEM_UI, showUI);
+    this.volumeLink.set(this.unmuteVolume);
+    this.showUILink.set(showUI);
     Log.d(TAG, `已更新存储: 音量=${this.unmuteVolume}, 显示系统UI=${showUI}`);
   }
 
@@ -302,7 +311,7 @@ export default class FlutterVolumeControllerPlugin implements FlutterPlugin, Met
     const isShown = call.argument("showSystemUI") as boolean;
     Log.i(TAG, `更新系统UI显示: ${isShown}`);
     // 更新存储
-    AppStorage.setOrCreate(SHOW_SYSTEM_UI, isShown);
+    this.showUILink.set(isShown);
     Log.d(TAG, `已更新存储: 显示系统UI=${isShown}`);
     result.success(null);
   }

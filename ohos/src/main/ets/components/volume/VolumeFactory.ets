@@ -17,6 +17,7 @@ struct VolumeComponent {
   @StorageLink(SHOW_SYSTEM_UI) showSystemUI: boolean = true;
 
   aboutToAppear(): void {
+    Log.i(TAG, "音量面板组件显示");
     AppStorage.setOrCreate(VIEW_INITIALIZED, true);
   }
 
@@ -41,17 +42,13 @@ function VolumeComponentBuilder(params: Params) {
 }
 
 export class VolumeView extends PlatformView {
-  constructor(viewId: number, binaryMessenger: BinaryMessenger) {
-    super();
-    Log.i(TAG, "VolumeView 创建, id: " + viewId);
-  }
 
   getView(): WrappedBuilder<[Params]> {
     return new WrappedBuilder(VolumeComponentBuilder);
   }
 
   dispose(): void {
-    Log.i(TAG, "VolumeView 释放");
+    Log.i(TAG, "音量面板视图释放");
   }
 }
 
@@ -64,6 +61,6 @@ export class VolumeFactory extends PlatformViewFactory {
   }
 
   public create(context: common.Context, viewId: number, args: Object): PlatformView {
-    return new VolumeView(viewId, this.binaryMessenger);
+    return new VolumeView();
   }
 }
