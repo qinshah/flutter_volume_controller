@@ -10,10 +10,13 @@ void main() {
 
   setUp(() {
     runApp(MaterialApp(
-      // If you are not using HarmonyOS Flutter, comment on this code
-      home: Platform.operatingSystem == 'ohos'
-          ? const OhosView(viewType: 'AVVolumePanel')
-          : null,
+      home: Stack(
+        children: [
+          // If you are not using HarmonyOS Flutter, remove OhosView.
+          if (Platform.operatingSystem == 'ohos')
+            const OhosView(viewType: 'AVVolumePanel'),
+        ],
+      ),
     ));
   });
 

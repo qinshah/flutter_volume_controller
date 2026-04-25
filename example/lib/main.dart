@@ -12,8 +12,15 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const MaterialApp(
-      home: Home(),
+    return MaterialApp(
+      home: Stack(
+        children: [
+          // If you are not using HarmonyOS Flutter, remove OhosView.
+          if (Platform.operatingSystem == 'ohos')
+            const OhosView(viewType: 'AVVolumePanel'),
+          const Home(),
+        ],
+      ),
     );
   }
 }
@@ -57,7 +64,7 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    Widget body = Scaffold(
+    return Scaffold(
       appBar: AppBar(
         title: const Text('Flutter Volume Controller Example'),
       ),
@@ -243,18 +250,6 @@ class _HomeState extends State<Home> {
         ],
       ),
     );
-
-    // If you are not using HarmonyOS Flutter, comment on this code
-    if (Platform.operatingSystem == 'ohos') {
-      body = Stack(
-        children: [
-          const OhosView(viewType: 'AVVolumePanel'),
-          body,
-        ],
-      );
-    }
-
-    return body;
   }
 
   Future<AudioStream?> _pickAndroidAudioStream(BuildContext context) async {

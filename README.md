@@ -171,16 +171,19 @@ device for testing.
 - You **should** use a `Stack` layout to place the native volume panel at the bottom of your app interface so that it does not affect the main UI layout but remains active for volume control events.
 - Example:
   ```dart
-    if (Platform.operatingSystem == 'ohos') {
-      body = Stack(
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      home: Stack(
         children: [
-          const OhosView(
-            viewType: 'AVVolumePanel',
-          ),
-          body,
+          // If you are not using HarmonyOS Flutter, remove OhosView.
+          if (Platform.operatingSystem == 'ohos')
+            const OhosView(viewType: 'AVVolumePanel'),
+          const Home(),
         ],
-      );
-    }
+      ),
+    );
+  }
   ```
 - The `showSystemUI` setting is supported on HarmonyOS. When set to `false`, the native volume panel is hidden off-screen.
 - Audio stream and audio session category APIs are not applicable on HarmonyOS and will return `null`.
